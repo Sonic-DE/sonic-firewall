@@ -8,5 +8,7 @@ endif()
 if(BUILD_UFW_BACKEND AND ${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
     add_subdirectory(ufw)
 endif()
+# The FreeBSD client builds everywhere so its tests run on Linux too; its plugins only on FreeBSD.
+add_subdirectory(bsd)
 
 add_subdirectory(netstat)

@@ -99,6 +99,21 @@ elseif(DINIT_FOUND)
     )
 endif()
 
+# FreeBSD rc (rc.d names can't contain dashes)
+configure_file(bsdrc/sonic_firewall_service.in bsdrc/sonic_firewall_service @ONLY)
+if(SPLIT_BUILD)
+    install(
+        PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/bsdrc/sonic_firewall_service"
+        DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/rc.d"
+        COMPONENT bsdrc
+    )
+elseif(BSDRC_FOUND)
+    install(
+        PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/bsdrc/sonic_firewall_service"
+        DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/rc.d"
+    )
+endif()
+
 # sysvinit
 # OpenRC and sysvinit both install ${CMAKE_INSTALL_SYSCONFDIR}/init.d/sonic-firewall-service.
 if(NOT SPLIT_BUILD AND OPENRC_FOUND AND SYSVINIT_FOUND)

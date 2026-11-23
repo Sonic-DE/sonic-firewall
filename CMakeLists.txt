@@ -115,6 +115,12 @@ if(NOT MANUAL_INITS)
     else()
         set(SYSVINIT_FOUND FALSE)
     endif()
+
+    if(CMAKE_SYSTEM_NAME MATCHES "FreeBSD")
+        set(BSDRC_FOUND TRUE)
+    else()
+        set(BSDRC_FOUND FALSE)
+    endif()
 endif()
 
 

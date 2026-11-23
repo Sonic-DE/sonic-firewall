@@ -30,9 +30,10 @@ class ServiceDaemon : public QObject
 public:
     // Called exactly once on the main thread: std::nullopt = authorised; otherwise the Reply to send.
     using Decision = std::function<void(std::optional<ServiceProtocol::Reply>)>;
-    using Authorizer = std::function<void(Sonic::Ipc::Connection *connection, Decision decide)>;
+    // actionId is the polkit action the request needs (ServiceProtocol::actionId).
+    using Authorizer = std::function<void(Sonic::Ipc::Connection *connection, const QString &actionId, Decision decide)>;
     // Runs on the worker thread.
-    using Runner = std::function<ServiceProtocol::Reply(const ServiceProtocol::Request &request)>;
+    using Runner = std::function<ServiceProtocol::Reply(const ServiceProtocol::Call &call)>;
     static constexpr int maxConnections = 8;
 
     ServiceDaemon(const QString &socketPath, Authorizer authorizer, Runner runner, QObject *parent = nullptr);
@@ -41,9 +42,9 @@ public:
 
 private:
     void handleConnection(Sonic::Ipc::Connection *connection);
-    void handleManage(Sonic::Ipc::Connection *connection, const QByteArray &payload);
+    void handleFrame(Sonic::Ipc::Connection *connection, quint32 type, const QByteArray &payload);
     void sendResult(Sonic::Ipc::Connection *connection, const ServiceProtocol::Reply &reply);
-    void workerFinished(quint64 id, qint32 code, const QString &message);
+    void workerFinished(quint64 id, qint32 code, const QString &message, const QStringList &lines);
 
     const QString m_socketPath;
     const Authorizer m_authorizer;
@@ -60,10 +61,10 @@ class ServiceWorker : public QObject
     Q_OBJECT
 public:
     explicit ServiceWorker(ServiceDaemon::Runner runner);
-    void run(quint64 id, const ServiceProtocol::Request &request); // emits finished
+    void run(quint64 id, const ServiceProtocol::Call &call); // emits finished
 
 Q_SIGNALS:
-    void finished(quint64 id, qint32 code, const QString &message);
+    void finished(quint64 id, qint32 code, const QString &message, const QStringList &lines);
 
 private:
     const ServiceDaemon::Runner m_runner;

@@ -52,6 +52,7 @@ void IFirewallClientBackend::queryExecutable(const QString &executableName)
     static QStringList searchPaths = {
         QStringLiteral("/bin"),
         QStringLiteral("/usr/bin"),
+        QStringLiteral("/sbin"),
         QStringLiteral("/usr/sbin"),
     };
 

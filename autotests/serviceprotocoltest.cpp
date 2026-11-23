@@ -13,10 +13,16 @@ private Q_SLOTS:
     void constants()
     {
         // A change here changes the wire format; raise ServiceProtocol::version with it.
-        QCOMPARE(ServiceProtocol::version, quint16(1));
+        QCOMPARE(ServiceProtocol::version, quint16(2));
         QCOMPARE(quint32(ServiceProtocol::Manage), quint32(1));
         QCOMPARE(quint32(ServiceProtocol::Result), quint32(2));
+        QCOMPARE(quint32(ServiceProtocol::Rules), quint32(3));
+        QCOMPARE(quint32(ServiceProtocol::Logs), quint32(4));
+#ifdef Q_OS_FREEBSD
+        QCOMPARE(ServiceProtocol::socketPath(), QStringLiteral("/var/run/sonic-firewall/service.sock"));
+#else
         QCOMPARE(ServiceProtocol::socketPath(), QStringLiteral("/run/sonic-firewall/service.sock"));
+#endif
     }
 
     void requestRoundTrip()

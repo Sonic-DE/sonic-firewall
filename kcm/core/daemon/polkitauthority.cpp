@@ -22,6 +22,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#ifdef Q_OS_FREEBSD
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#include <sys/user.h>
+#endif
+
 QDBusArgument &operator<<(QDBusArgument &argument, const PolkitSubject &subject)
 {
     argument.beginStructure();
@@ -97,6 +103,17 @@ std::optional<PolkitSubject> pidfdSubject(Sonic::Ipc::Connection *connection, co
 
 std::optional<PolkitSubject> pidSubject(const Caller &caller, QString *why)
 {
+#ifdef Q_OS_FREEBSD
+    // polkit takes the start time from ki_start.tv_sec on FreeBSD.
+    struct kinfo_proc info;
+    size_t length = sizeof(info);
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, int(caller.pid)};
+    if (sysctl(mib, 4, &info, &length, nullptr, 0) != 0 || length != sizeof(info)) {
+        *why = QStringLiteral("cannot read the start time of pid %1").arg(caller.pid);
+        return std::nullopt;
+    }
+    const std::optional<quint64> startTime = quint64(info.ki_start.tv_sec);
+#else
     QFile stat(QStringLiteral("/proc/%1/stat").arg(caller.pid));
     if (!stat.open(QIODevice::ReadOnly)) {
         *why = QStringLiteral("cannot read %1").arg(stat.fileName());
@@ -107,6 +124,7 @@ std::optional<PolkitSubject> pidSubject(const Caller &caller, QString *why)
         *why = QStringLiteral("cannot parse %1").arg(stat.fileName());
         return std::nullopt;
     }
+#endif
     return PolkitSubject{QStringLiteral("unix-process"),
                          {{QStringLiteral("pid"), QVariant::fromValue(caller.pid)},
                           {QStringLiteral("start-time"), QVariant::fromValue(*startTime)},

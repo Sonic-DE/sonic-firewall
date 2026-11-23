@@ -49,7 +49,7 @@ struct Fixture {
     {
         daemon = std::make_unique<ServiceDaemon>(
             socketPath(),
-            [this](Sonic::Ipc::Connection *, ServiceDaemon::Decision decide) {
+            [this](Sonic::Ipc::Connection *, const QString &, ServiceDaemon::Decision decide) {
                 ++authorizations;
                 if (holdDecisions) {
                     held.append(decide);
@@ -57,11 +57,11 @@ struct Fixture {
                     decide(decision);
                 }
             },
-            [this](const ServiceProtocol::Request &request) {
+            [this](const ServiceProtocol::Call &call) {
                 ServiceProtocol::Reply reply;
                 {
                     QMutexLocker locker(&mutex);
-                    runs.append(request);
+                    runs.append(std::get<ServiceProtocol::Request>(call));
                     maxInProgress = std::max(maxInProgress, ++inProgress);
                     reply = runnerReply;
                 }

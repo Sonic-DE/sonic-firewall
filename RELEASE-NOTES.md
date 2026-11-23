@@ -2,6 +2,11 @@
 
 Sonic Firewall lets you turn your computer's firewall on or off and manage its rules from SonicDE's settings.
 
+## Unreleased
+
+- The firewall settings now work on FreeBSD and GhostBSD, with the system's own ipfw or pf: turn the firewall on, set the default policies, add, edit and reorder rules, and see connections and logs.
+- On GhostBSD, turning the firewall on keeps the ports its standard firewall setup had opened.
+
 ## 6.8.2 (2026-11-10)
 
 - The firewall settings now work on systems without systemd: OpenRC, runit, s6, dinit, sysvinit and BSD rc.

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Joseph Crowell <joseph.w.crowell@gmail.com>
 
-// sonic-firewall-service: starts, stops, enables and disables ufw and firewalld for the firewall settings,
-// over Sonic IPC, after polkit authorises each request.
+// sonic-firewall-service: starts, stops, enables and disables ufw and firewalld for the firewall settings, and
+// applies and reads the FreeBSD firewalls' rules and logs, over Sonic IPC, after polkit authorises each request.
 
+#include "bsdfirewall.h"
 #include "initsystem.h"
 #include "polkitauthority.h"
 #include "servicedaemon.h"
@@ -71,8 +72,8 @@ int main(int argc, char **argv)
     sonicInfo() << "polkit subject forms: SO_PEERPIDFD compiled in:" << pidfdBuilt << "bus fd passing:"
                 << QDBusConnection::systemBus().connectionCapabilities().testFlag(QDBusConnection::UnixFileDescriptorPassing);
 
-    const auto authorizer = [](Sonic::Ipc::Connection *connection, ServiceDaemon::Decision decide) {
-        PolkitAuthority::check(connection, QStringLiteral("org.sonicde.firewall.servicehelper.manage"), [decide](const PolkitDecision &decision) {
+    const auto authorizer = [](Sonic::Ipc::Connection *connection, const QString &actionId, ServiceDaemon::Decision decide) {
+        PolkitAuthority::check(connection, actionId, [decide](const PolkitDecision &decision) {
             if (!decision.reached) {
                 decide(ServiceProtocol::Reply{InitSystem::AuthorizationUnavailable, i18n("Could not ask polkit for authorization: %1", decision.error)});
                 return;
@@ -80,10 +81,24 @@ int main(int argc, char **argv)
             decide(ServiceProtocol::authorizationReply(decision.authorized, decision.challenge));
         });
     };
-    const auto runner = [](const ServiceProtocol::Request &request) {
+    const auto runner = [](const ServiceProtocol::Call &call) {
         QString message;
-        const int code = InitSystem::manage(request.service, request.enable, request.serviceOnly, &message);
-        return ServiceProtocol::Reply{code, message};
+        if (const auto *request = std::get_if<ServiceProtocol::Request>(&call)) {
+            const int code = InitSystem::manage(request->service, request->enable, request->serviceOnly, &message);
+            return ServiceProtocol::Reply{code, message, {}};
+        }
+        if (const auto *request = std::get_if<ServiceProtocol::RulesRequest>(&call)) {
+            const std::optional<BsdFirewall::State> state = BsdFirewall::fromJson(request->state);
+            if (!state) {
+                return ServiceProtocol::Reply{InitSystem::InvalidArguments, i18n("Invalid arguments for the firewall service helper"), {}};
+            }
+            const int code = BsdFirewall::apply(*BsdFirewall::kindFromName(request->backend), *state, &message);
+            return ServiceProtocol::Reply{code, message, {}};
+        }
+        const auto &request = std::get<ServiceProtocol::LogsRequest>(call);
+        QStringList lines;
+        const int code = BsdFirewall::logLines(*BsdFirewall::kindFromName(request.backend), request.lastLine, &lines, &message);
+        return ServiceProtocol::Reply{code, message, lines};
     };
 
     ServiceDaemon daemon(ServiceProtocol::socketPath(), authorizer, runner);

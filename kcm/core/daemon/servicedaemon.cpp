@@ -76,39 +76,57 @@ void ServiceDaemon::handleConnection(Sonic::Ipc::Connection *connection)
     }
 
     connect(connection, &Sonic::Ipc::Connection::frameReceived, connection, [this, connection](quint32 type, const QByteArray &payload) {
-        if (type != ServiceProtocol::Manage) {
+        if (type != ServiceProtocol::Manage && type != ServiceProtocol::Rules && type != ServiceProtocol::Logs) {
             sonicWarning() << "ignoring frame type" << type << "from" << peerDescription(connection);
             return;
         }
-        handleManage(connection, payload);
+        handleFrame(connection, type, payload);
     });
     connect(connection, &Sonic::Ipc::Connection::disconnected, this, [this, connection] {
         m_busy.remove(connection);
     });
 }
 
-void ServiceDaemon::handleManage(Sonic::Ipc::Connection *connection, const QByteArray &payload)
+void ServiceDaemon::handleFrame(Sonic::Ipc::Connection *connection, quint32 type, const QByteArray &payload)
 {
     if (m_busy.contains(connection)) {
         sonicWarning() << "a request is already in progress for" << peerDescription(connection);
-        sendResult(connection, {InitSystem::InvalidArguments, i18n("A request is already in progress")});
+        sendResult(connection, {InitSystem::InvalidArguments, i18n("A request is already in progress"), {}});
         return;
     }
 
-    const std::optional<ServiceProtocol::Request> request = ServiceProtocol::decodeRequest(payload);
-    if (!request || !InitSystem::isAllowedService(request->service)) {
+    std::optional<ServiceProtocol::Call> call;
+    if (type == ServiceProtocol::Manage) {
+        const std::optional<ServiceProtocol::Request> request = ServiceProtocol::decodeRequest(payload);
+        if (request && InitSystem::isAllowedService(request->service)) {
+            sonicInfo() << "request:" << request->service << "enable:" << request->enable << "serviceOnly:" << request->serviceOnly << "from"
+                        << peerDescription(connection);
+            call = *request;
+        }
+    } else if (type == ServiceProtocol::Rules) {
+        const std::optional<ServiceProtocol::RulesRequest> request = ServiceProtocol::decodeRulesRequest(payload);
+        if (request && (request->backend == QLatin1String("ipfw") || request->backend == QLatin1String("pf"))) {
+            sonicInfo() << "rules request for" << request->backend << "from" << peerDescription(connection);
+            call = *request;
+        }
+    } else {
+        const std::optional<ServiceProtocol::LogsRequest> request = ServiceProtocol::decodeLogsRequest(payload);
+        if (request && (request->backend == QLatin1String("ipfw") || request->backend == QLatin1String("pf"))) {
+            sonicDebug() << "logs request for" << request->backend << "from" << peerDescription(connection);
+            call = *request;
+        }
+    }
+    if (!call) {
         sonicWarning() << "invalid request from" << peerDescription(connection);
-        sendResult(connection, {InitSystem::InvalidArguments, i18n("Invalid arguments for the firewall service helper")});
+        sendResult(connection, {InitSystem::InvalidArguments, i18n("Invalid arguments for the firewall service helper"), {}});
         return;
     }
 
-    sonicInfo() << "request:" << request->service << "enable:" << request->enable << "serviceOnly:" << request->serviceOnly << "from"
-                << peerDescription(connection);
     m_busy.insert(connection);
 
     const QPointer<Sonic::Ipc::Connection> guard(connection);
-    const ServiceProtocol::Request accepted = *request;
-    m_authorizer(connection, [this, guard, connection, accepted](std::optional<ServiceProtocol::Reply> reply) {
+    const ServiceProtocol::Call accepted = *call;
+    m_authorizer(connection, ServiceProtocol::actionId(accepted), [this, guard, connection, accepted](std::optional<ServiceProtocol::Reply> reply) {
         if (!guard) {
             m_busy.remove(connection);
             sonicInfo() << "the client left before authorization finished; dropping the request";
@@ -137,7 +155,7 @@ void ServiceDaemon::sendResult(Sonic::Ipc::Connection *connection, const Service
     connection->send(ServiceProtocol::Result, ServiceProtocol::encode(reply));
 }
 
-void ServiceDaemon::workerFinished(quint64 id, qint32 code, const QString &message)
+void ServiceDaemon::workerFinished(quint64 id, qint32 code, const QString &message, const QStringList &lines)
 {
     const QPointer<Sonic::Ipc::Connection> connection = m_pending.take(id);
     if (!connection) {
@@ -145,7 +163,7 @@ void ServiceDaemon::workerFinished(quint64 id, qint32 code, const QString &messa
         return;
     }
     m_busy.remove(connection);
-    sendResult(connection, {code, message});
+    sendResult(connection, {code, message, lines});
 }
 
 ServiceWorker::ServiceWorker(ServiceDaemon::Runner runner)
@@ -153,10 +171,10 @@ ServiceWorker::ServiceWorker(ServiceDaemon::Runner runner)
 {
 }
 
-void ServiceWorker::run(quint64 id, const ServiceProtocol::Request &request)
+void ServiceWorker::run(quint64 id, const ServiceProtocol::Call &call)
 {
-    const ServiceProtocol::Reply reply = m_runner(request);
-    Q_EMIT finished(id, reply.code, reply.message);
+    const ServiceProtocol::Reply reply = m_runner(call);
+    Q_EMIT finished(id, reply.code, reply.message, reply.lines);
 }
 
 #include "moc_servicedaemon.cpp"

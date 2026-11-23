@@ -1,0 +1,25 @@
+#!/bin/sh
+#
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2026 SonicDE Contributors
+#
+# PROVIDE: sonic_firewall_service
+# REQUIRE: DAEMON dbus
+# BEFORE: LOGIN
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="sonic_firewall_service"
+desc="SonicDE firewall service"
+rcvar="sonic_firewall_service_enable"
+pidfile="/var/run/${name}.pid"
+procname="@KDE_INSTALL_FULL_LIBEXECDIR@/sonic-firewall-service"
+command="/usr/sbin/daemon"
+# No output file: the daemon writes /var/log/sonic/sonic-firewall-service.log itself.
+command_args="-f -p ${pidfile} ${procname}"
+
+load_rc_config $name
+: ${sonic_firewall_service_enable:=NO}
+
+run_rc_command "$1"

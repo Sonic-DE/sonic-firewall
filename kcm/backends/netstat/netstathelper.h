@@ -25,6 +25,10 @@ private Q_SLOTS:
     // called by the finished signal on the process.
     void stepExecuteFinished(int exitCode);
 
+    // FreeBSD's sockstat, as `--libxo json` and as plain text, in the rows parseSSOutput gives.
+    static QList<QStringList> parseSockstatJson(const QByteArray &output);
+    static QList<QStringList> parseSockstatText(const QByteArray &output);
+
 Q_SIGNALS:
     void queryFinished(const QList<QStringList> &query);
 
@@ -37,6 +41,7 @@ private:
     bool m_hasError = false;
     QProcess *m_executableProcess = nullptr;
     bool m_hasTimeoutError = false;
+    bool m_sockstatText = false;
 };
 
 #endif // NETSTATHELPER_H

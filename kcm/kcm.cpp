@@ -43,7 +43,12 @@ KCMFirewall::KCMFirewall(QObject *parent, const KPluginMetaData &metaData)
     qmlRegisterType<IPValidator>("org.kcm.firewall", 1, 0, "IPValidator");
 
     // TODO: Make this configurable.
+#ifdef Q_OS_FREEBSD
+    // ipfw first: it's what FreeBSD and GhostBSD set up, and what's offered when no firewall is on.
+    m_client->setBackend({"ipfw", "pf"});
+#else
     m_client->setBackend({"ufw", "firewalld"});
+#endif
 
     if (m_client->capabilities() & FirewallClient::SaveCapability) {
         setButtons(Help | Apply);

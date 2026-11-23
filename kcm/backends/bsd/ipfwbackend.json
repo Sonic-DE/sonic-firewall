@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Icon": "preferences-security-firewall",
+        "Name": "Backend for ipfw"
+    },
+    "MimeType": "application/octet-stream;"
+}
